@@ -1,7 +1,7 @@
 /* Porta d'ingresso. Qui non c'e' nessun dato: solo il lucchetto, che si apre con Face ID.
    Ogni dispositivo ha due chiavi. Quella privata resta sul dispositivo, chiusa con un segreto che il telefono da' solo dopo Face ID (WebAuthn PRF).
    Quella pubblica serve a chi prepara i dati: con quella si chiude, ma non si apre. */
-const $=s=>document.querySelector(s),TE=new TextEncoder,TD=new TextDecoder,SC=crypto.subtle,caso=n=>crypto.getRandomValues(new Uint8Array(n));
+(()=>{const $=s=>document.querySelector(s),TE=new TextEncoder,TD=new TextDecoder,SC=crypto.subtle,caso=n=>crypto.getRandomValues(new Uint8Array(n));
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),d64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const SALE=TE.encode('lavori, chiave del dispositivo, 1');
 /* archivio del telefono */
@@ -18,7 +18,7 @@ const crea=async()=>{const c=await navigator.credentials.create({publicKey:{chal
 /* seconda meta' dell'attivazione: nasce la coppia di chiavi e la privata si chiude con Face ID */
 const abbina=async id=>{const s=await segreto(id),K=await SC.generateKey(EC,true,['deriveBits']),pub=new Uint8Array(await SC.exportKey('raw',K.publicKey)),pri=await chiudi(await daSegreto(s,'privata'),await SC.exportKey('pkcs8',K.privateKey));const o={id,pub,pri,quando:Date.now()};await ARC.metti('chiave','io',o);return o};
 /* apre la chiave dei dati: serve Face ID e un file chiavi.json che contenga questo dispositivo */
-const chiaveDati=async(io,CH)=>{const mia=CH.k.find(x=>x.p==b64(io.pub));if(!mia)throw Object.assign(Error('attesa'),{code:'attesa'});const pri=await SC.importKey('pkcs8',await apri(await daSegreto(await segreto(io.id),'privata'),io.pri),EC,false,['deriveBits']),z=await SC.deriveBits({name:'ECDH',public:await SC.importKey('raw',d64(mia.e),EC,false,[])},pri,256);return SC.importKey('raw',await apri(await daSegreto(z,'dati'),d64(mia.c)),'AES-GCM',false,['encrypt','decrypt'])};
+const chiaveDati=async(io,CH)=>{const mia=CH.k.find(x=>x.p==b64(io.pub));if(!mia)throw Object.assign(Error('attesa'),{code:'attesa'});const s=await segreto(io.id),lk=await daSegreto(s,'locale'),pri=await SC.importKey('pkcs8',await apri(await daSegreto(s,'privata'),io.pri),EC,false,['deriveBits']),dk=async CH=>{const m=CH.k.find(x=>x.p==b64(io.pub));if(!m)throw Object.assign(Error('attesa'),{code:'attesa'});const z=await SC.deriveBits({name:'ECDH',public:await SC.importKey('raw',d64(m.e),EC,false,[])},pri,256);return SC.importKey('raw',await apri(await daSegreto(z,'dati'),d64(m.c)),'AES-GCM',false,['encrypt','decrypt'])};return[await dk(CH),lk,dk]};
 const riga=io=>'LAVORI-1.'+b64(io.pub);
 self.PORTA={ARC,chiudi,apri,chiaveDati,abbina,crea,riga,b64,d64};
 /* ---------------- schermata ---------------- */
@@ -27,6 +27,8 @@ const errore=e=>{console.warn(e);$('#e').textContent=e?.code=='prf'?'Questo disp
 const prendi=async(f,t='json')=>{let r;try{r=await fetch(f,{cache:'no-cache'})}catch{throw Object.assign(Error('rete'),{code:'rete'})}if(!r.ok)return null;return t=='json'?r.json():r.arrayBuffer()};
 const mostraRiga=io=>{const r=riga(io);DI('<b>Face ID attivato</b><span>Copia questa riga e incollala nella chat con Claude. Non è un segreto: serve a chiudere i dati per questo dispositivo.</span>');ALTRO(`<code id="r">${r}</code>`);TASTO('Copia la riga',async()=>{try{await navigator.clipboard.writeText(r)}catch{const s=getSelection(),q=document.createRange();q.selectNodeContents($('#r'));s.removeAllRanges();s.addRange(q);document.execCommand('copy')}$('#b').textContent='Copiata';setTimeout(()=>$('#b').textContent='Copia la riga',1800)})};
 const attiva=()=>{DI('<b>Lavori</b><span>Attiva Face ID su questo dispositivo. Si fa una volta sola.</span>');ALTRO('');TASTO('Attiva Face ID',async()=>{const id=await crea();try{mostraRiga(await abbina(id))}catch(e){/* alcuni telefoni vogliono un tocco per ogni riconoscimento */DI('<b>Quasi fatto</b><span>Serve un secondo riconoscimento per chiudere la chiave.</span>');TASTO('Continua',async()=>mostraRiga(await abbina(id)));if(e?.name!='NotAllowedError')errore(e)}})};
-const entra=(io,CH)=>{DI('<b>Lavori</b>');ALTRO('');TASTO('Apri con Face ID',async()=>{const k=await chiaveDati(io,CH);TASTO('');DI('<b>Lavori</b><span>Apro…</span>');await self.APRI(k,CH)})};
+const entra=(io,CH)=>{DI('<b>Lavori</b>');ALTRO('');TASTO('Apri con Face ID',async()=>{const[k,lk,dk]=await chiaveDati(io,CH);TASTO('');DI('<b>Lavori</b><span>Apro…</span>');try{await self.APRI(k,lk,CH,dk)}catch(e){entra(io,CH);throw e}})};
 (async()=>{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{});if(!self.PublicKeyCredential){DI('<b>Lavori</b><span>Apri questa pagina con Safari sul tuo iPhone o iPad.</span>');return}
  const io=await ARC.leggi('chiave','io');if(!io)return attiva();let CH=null;try{CH=await prendi('chiavi.json')}catch(e){errore(e)}if(CH?.k?.some(x=>x.p==b64(io.pub)))entra(io,CH);else mostraRiga(io)})().catch(errore);
+
+})();

@@ -30,4 +30,8 @@ testa='<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple
 html=html.replace('<title>Lavori</title>','<title>Lavori</title>'+testa,1)
 v=time.strftime('%Y-%m-%d %H:%M'); json.dump({'v':v,'fk':U(fk),'doc':doc,'via':seg.get('via',[]),'foto':F,'html':html},open(H+'dati.json','w'),ensure_ascii=False)
 for f in('index.html','porta.js','fuori.js','sw.js','manifest.webmanifest','robots.txt','.nojekyll','README.md','icona-180.png','icona-192.png','icona-512.png','icona-mask.png'): shutil.copy(H+'sito/'+f,dove+'/'+f)
+# i pezzi della porta portano la loro impronta nel nome: il telefono non puo' usare quelli vecchi
+I=open(dove+'/index.html').read()
+for f in('porta.js','fuori.js'): I=I.replace(f'src="{f}"',f'src="{f}?v={hashlib.sha256(open(dove+"/"+f,"rb").read()).hexdigest()[:8]}"')
+open(dove+'/index.html','w').write(I)
 print(subprocess.run(['node',H+'cifra.mjs',dove,H+'dati.json',*[r.strip() for r in open(H+(sys.argv[2] if len(sys.argv)>2 else 'righe.txt')) if r.strip()]],capture_output=True,text=True)); print('documenti',len(doc),'foto',len(F),'nuove',nuove,'versione',v)

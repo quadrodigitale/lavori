@@ -1,5 +1,5 @@
 /* Quello che all'app dava Claude, qui lo da' il telefono: archivio, foto e salvataggio dei PDF.
-   Tutto quello che contiene nomi e importi e' scritto sul telefono gia' cifrato, con una chiave che esce solo dopo Face ID. */
+   Tutto quello che contiene nomi e importi e' scritto sul telefono gia' cifrato, con una chiave che esce solo dal dispositivo ammesso. */
 (()=>{const{ARC,chiudi,apri}=self.PORTA,TE=new TextEncoder,TD=new TextDecoder;
 const J=(k,o)=>chiudi(k,TE.encode(JSON.stringify(o))),L=async(k,b)=>JSON.parse(TD.decode(await apri(k,b)));
 const prendi=async f=>{let r;try{r=await fetch(f,{cache:'no-cache'})}catch{throw Object.assign(Error('rete'),{code:'rete'})}if(!r.ok)throw Object.assign(Error('rete'),{code:'rete'});return r.arrayBuffer()};
@@ -16,7 +16,7 @@ self.APRI=async(k,lk,CH,dk)=>{
   ON.clear();for(const[p,d,t]of N.doc){ON.add(p);const q=M.get(p),pari=q?.d&&JSON.stringify(q.d)===JSON.stringify(d);if(q&&!q.m&&pari)continue;if(q?.m&&!pari&&(q.t||q.d?.tm||0)>(t||d.tm||0))continue;const o={d};M.set(p,o);att.push(scrivi(p,o));if(!pari)cam.add(p.split('/')[0])}
   for(const[p,q]of[...M])if(!ON.has(p)&&(!q.m||!q.d||(via.get(p)||0)>=(q.t||0))){M.delete(p);att.push(ARC.togli('doc',p));if(q.d)cam.add(p.split('/')[0])}
   await Promise.all(att);return cam};
- D=await L(k,await prendi(CH.f));await unisci(D,(n,t)=>dice(`Preparo le foto, ${n} di ${t}`));
+ const B0=await self.PORTA.leggiDati(CH.f);D=await L(k,B0);await self.PORTA.fissa(CH,B0);await unisci(D,(n,t)=>dice(`Preparo le foto, ${n} di ${t}`));
  /* ---- la memoria veloce dell'app: resta in memoria e si salva cifrata */
  let ME={};try{const b=await ARC.leggi('memo','io');if(b)ME=await L(lk,b)}catch{}let mt=0;const salvaME=()=>{clearTimeout(mt);mt=setTimeout(()=>J(lk,ME).then(b=>ARC.metti('memo','io',b)).catch(()=>{}),250)};
  self.MEMO={getItem:k=>k in ME?ME[k]:null,setItem(k,v){v=String(v);if(ME[k]!==v){ME[k]=v;salvaME()}},removeItem(k){if(k in ME){delete ME[k];salvaME()}}};
@@ -31,6 +31,6 @@ self.APRI=async(k,lk,CH,dk)=>{
  const nuove=()=>[...M].filter(([p,o])=>o.m&&!/^(impostazioni|meteo|diagnosi)\//.test(p));
  self.FUORI={versione:D.v,quante:()=>nuove().length+[...FM.values()].filter(o=>o.m).length,async file(){const F=[];for(const[id,o]of FM)if(o.m&&o.b){const u=new Uint8Array(await o.b.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));F.push([id,o.b.type,btoa(s)])}const g=new Date;return{filename:`Novita_Lavori_${g.getFullYear()}-${String(g.getMonth()+1).padStart(2,'0')}-${String(g.getDate()).padStart(2,'0')}.json`,data:new Blob([JSON.stringify({da:'lavori',quando:g.toISOString(),online:D.v,doc:[...M].filter(([,o])=>o.m).map(([p,o])=>[p,o.d||null,o.t]),foto:F})],{type:'application/json'})}},salva};
  /* quando si torna sull'app: se online e' cambiato qualcosa lo prende da sola, senza chiederlo */
- let ult=Date.now(),sto=0;const rinfresca=async()=>{if(sto||document.hidden||Date.now()-ult<15000)return;sto=1;ult=Date.now();try{const C2=JSON.parse(TD.decode(await prendi('chiavi.json')));if(C2.f!=CH.f){const N=await L(await dk(C2),await prendi(C2.f)),cam=await unisci(N);CH=C2;self.FUORI.versione=N.v;for(const c of cam)avvisa(c)}}catch(e){console.warn('aggiorna',e)}sto=0};self.FUORI.rinfresca=()=>{ult=0;return rinfresca()};
+ let ult=Date.now(),sto=0;const rinfresca=async()=>{if(sto||document.hidden||Date.now()-ult<15000)return;sto=1;ult=Date.now();try{const C2=JSON.parse(TD.decode(await prendi('chiavi.json')));if(C2.f!=CH.f){const B=await prendi(C2.f),N=await L(await dk(C2),B),cam=await unisci(N);await self.PORTA.fissa(C2,B);CH=C2;self.FUORI.versione=N.v;for(const c of cam)avvisa(c)}}catch(e){console.warn('aggiorna',e)}sto=0};self.FUORI.rinfresca=()=>{ult=0;return rinfresca()};
  const icona=navigator.standalone||matchMedia('(display-mode: standalone)').matches,z=document.createElement('i');z.style.cssText='position:fixed;top:0;width:1px;height:env(safe-area-inset-top)';document.body.append(z);const su=icona&&z.offsetHeight>0;
- document.open();document.write(su?D.html.replace('<body>','<body class="fuori">'):D.html);document.close();document.addEventListener('visibilitychange',rinfresca);self.addEventListener('pageshow',rinfresca);self.addEventListener('online',rinfresca)}})();
+ document.open();document.write(su?D.html.replace('<body>','<body class="fuori">'):D.html);document.close();document.addEventListener('visibilitychange',rinfresca);self.addEventListener('pageshow',rinfresca);self.addEventListener('online',rinfresca);setTimeout(self.FUORI.rinfresca,900)}})();
